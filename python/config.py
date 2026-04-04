@@ -5,7 +5,11 @@ All tuneable hyperparameters and constants live here so they can be
 shared across data generation, training, inference, and the desktop app.
 """
 
+import os
 import math
+
+# Force Keras 2 instead of Keras 3 for TF 2.16 TFLite compatibility
+os.environ["TF_USE_LEGACY_KERAS"] = "1"
 
 # ──────────────────────────────────────────────
 # Audio Parameters

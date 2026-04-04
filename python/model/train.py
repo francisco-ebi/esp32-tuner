@@ -181,11 +181,6 @@ def train(
     model.save(final_path)
     print(f"\nModel saved to {final_path}")
 
-    # Also save as SavedModel for TFLite conversion
-    saved_model_path = os.path.join(output_dir, f'{variant}_saved_model')
-    model.export(saved_model_path)
-    print(f"SavedModel exported to {saved_model_path}")
-
     return model, history
 
 
