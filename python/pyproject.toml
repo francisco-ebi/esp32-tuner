@@ -28,6 +28,7 @@ train = "model.train:main"
 evaluate = "model.evaluate:main"
 export = "model.export:main"
 generate-data = "data.generate_synthetic:main"
+finetune = "model.finetune:main"
 
 [build-system]
 requires = ["hatchling"]

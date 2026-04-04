@@ -76,6 +76,15 @@ class TunerApp:
 
         # Smoothing (EMA)
         self._ema_alpha = 0.3  # lower = smoother
+        
+        # Instrument selector state
+        self.instruments = {
+            '1': ('Chromatic', None),
+            '2': ('Guitar std', NoteMapper.STANDARD_TUNING),
+            '3': ('Ukulele', NoteMapper.UKULELE_TUNING),
+            '4': ('Bass', NoteMapper.BASS_STANDARD_TUNING)
+        }
+        self.active_instrument_key = '1'
 
     def run(self):
         """Main application loop."""
@@ -110,11 +119,23 @@ class TunerApp:
                     elif event.type == pygame.KEYDOWN:
                         if event.key == pygame.K_ESCAPE:
                             self._running = False
+                        elif event.unicode in self.instruments:
+                            self.active_instrument_key = event.unicode
+                            self._smoothed_cents = 0.0  # reset gauge on switch
 
                 # Get audio frame and detect pitch
                 frame = audio.get_frame_nonblocking()
                 if frame is not None:
                     result = self.detector.detect(frame)
+                    
+                    if result and not result.get('is_silent') and result.get('frequency', 0) > 0:
+                        if self.active_instrument_key != '1':
+                            tuning = self.instruments[self.active_instrument_key][1]
+                            freq = result['frequency']
+                            nr = self.detector.note_mapper.freq_to_tuning_info(freq, tuning)
+                            nr.update({k: result[k] for k in ['confidence', 'latency_ms', 'is_silent', 'method'] if k in result})
+                            result = nr
+                            
                     self._current_result = result
 
                     # Smooth cents
@@ -143,10 +164,13 @@ class TunerApp:
 
         if result is None or result.get('is_silent') or result.get('note') == '—':
             # No signal
-            self._draw_idle(screen, font_medium, cx)
+            self._draw_idle(screen, font_medium, cx, font_small)
             return
 
         note = result.get('name_full', '—')
+        if 'string_idx' in result:
+            note = f"{note} (S{result['string_idx']})"
+            
         cents = self._smoothed_cents
         freq = result.get('frequency', 0)
         status = result.get('status', 'off')
@@ -192,10 +216,14 @@ class TunerApp:
         status_rect = status_surface.get_rect(center=(cx, WINDOW_HEIGHT - 50))
         screen.blit(status_surface, status_rect)
 
-        # ── Debug info ──
+        # ── Debug info & Mode ──
         dbg_text = f"Conf: {confidence:.2f}  Lat: {latency:.1f}ms"
         dbg_surface = font_small.render(dbg_text, True, (80, 80, 100))
         screen.blit(dbg_surface, (10, WINDOW_HEIGHT - 25))
+        
+        mode_text = f"Mode: {self.instruments[self.active_instrument_key][0]} (Keys 1-4)"
+        mode_surface = font_small.render(mode_text, True, TEXT_COLOR)
+        screen.blit(mode_surface, (10, 10))
 
     def _draw_gauge(self, screen, cx, cy, radius, cents, color):
         """Draw an arc gauge with a needle indicating cents deviation."""
@@ -234,12 +262,16 @@ class TunerApp:
         # Center dot
         pygame.draw.circle(screen, color, (cx, cy), 6)
 
-    def _draw_idle(self, screen, font, cx):
+    def _draw_idle(self, screen, font, cx, font_small):
         """Draw 'waiting for signal' state."""
         text = "♪ Play a note..."
         surface = font.render(text, True, (100, 100, 120))
         rect = surface.get_rect(center=(cx, WINDOW_HEIGHT // 2))
         screen.blit(surface, rect)
+        
+        mode_text = f"Mode: {self.instruments[self.active_instrument_key][0]} (Keys 1-4)"
+        mode_surface = font_small.render(mode_text, True, TEXT_COLOR)
+        screen.blit(mode_surface, (10, 10))
 
 
 def main():

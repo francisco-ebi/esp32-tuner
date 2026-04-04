@@ -162,6 +162,9 @@ class NoteMapper:
     UKULELE_TUNING = [
         ('G', 4), ('C', 4), ('E', 4), ('A', 4),
     ]
+    BASS_STANDARD_TUNING = [
+        ('E', 1), ('A', 1), ('D', 2), ('G', 2),
+    ]
 
     def get_tuning_frequencies(
         self, tuning: list[tuple[str, int]]
@@ -176,3 +179,45 @@ class NoteMapper:
             }
             for i, (name, octave) in enumerate(tuning)
         ]
+
+    def freq_to_tuning_info(self, frequency: float, tuning: list[tuple[str, int]]) -> dict:
+        """Snap the detected frequency to the nearest instrument string in the tuning."""
+        if frequency <= 0:
+            return self._empty_result()
+        
+        string_infos = self.get_tuning_frequencies(tuning)
+        
+        best_diff = float('inf')
+        best_string = None
+        cents_diff = 0.0
+        
+        for info in string_infos:
+            target_freq = info['frequency']
+            diff = 1200 * math.log2(frequency / target_freq)
+            if abs(diff) < best_diff:
+                best_diff = abs(diff)
+                best_string = info
+                cents_diff = diff
+                
+        abs_cents = abs(cents_diff)
+        if abs_cents < config.CENTS_IN_TUNE_THRESHOLD:
+            status = 'in_tune'
+        elif abs_cents < config.CENTS_CLOSE_THRESHOLD:
+            status = 'close'
+        else:
+            status = 'off'
+            
+        midi = (best_string['octave'] + 1) * 12 + self._note_names.index(best_string['note'])
+        
+        return {
+            'note': best_string['note'],
+            'octave': best_string['octave'],
+            'name_full': f"{best_string['note']}{best_string['octave']}",
+            'string_idx': best_string['string'],
+            'midi': midi,
+            'cents': cents_diff,
+            'frequency': frequency,
+            'target_frequency': best_string['frequency'],
+            'in_tune': abs_cents < config.CENTS_IN_TUNE_THRESHOLD,
+            'status': status,
+        }

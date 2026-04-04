@@ -29,13 +29,13 @@ SEMITONE_RATIO = 2 ** (1 / 12)  # ~1.05946
 NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F',
               'F#', 'G', 'G#', 'A', 'A#', 'B']
 
-# Frequency range covered by the tuner
-MIN_FREQ = 27.5               # A0  — lowest piano note
-MAX_FREQ = 4186.0             # C8  — highest piano note
-NUM_NOTES = 88                # A0 (MIDI 21) … C8 (MIDI 108)
+# Frequency range covered by the tuner (Focused heavily on Guitar/Bass/Uke)
+MIN_FREQ = 41.2               # E1  — lowest Bass string
+MAX_FREQ = 1397.0             # F6  — high E string, 24th fret
+NUM_NOTES = 62                # E1 (MIDI 28) … F6 (MIDI 89)
 MIDI_A4 = 69                  # MIDI note number for A4
-MIDI_MIN = 21                 # A0
-MIDI_MAX = 108                # C8
+MIDI_MIN = 28                 # E1
+MIDI_MAX = 89                 # F6
 
 # ──────────────────────────────────────────────
 # Feature Extraction
