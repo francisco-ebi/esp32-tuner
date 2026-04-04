@@ -1,0 +1,24 @@
+# ESP32 Tuner — Python Prototype Dependencies
+
+# Core ML
+tensorflow>=2.15.0
+numpy>=1.24.0
+
+# Audio I/O
+sounddevice>=0.4.6
+soundfile>=0.12.1
+
+# Signal Processing
+scipy>=1.11.0
+librosa>=0.10.1
+
+# Visualization & GUI
+matplotlib>=3.7.0
+pygame>=2.5.0
+
+# Testing
+pytest>=7.4.0
+
+# Notebooks (optional)
+jupyter>=1.0.0
+ipywidgets>=8.0.0
