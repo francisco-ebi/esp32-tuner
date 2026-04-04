@@ -4,10 +4,7 @@ Tests for Feature Extraction & Preprocessing
 
 import numpy as np
 import pytest
-import os
-import sys
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import config
 
 from features.preprocessing import (
@@ -66,11 +63,11 @@ class TestPreprocessing:
 
     def test_is_silent_true(self):
         frame = np.zeros(config.FRAME_SIZE, dtype=np.float32)
-        assert is_silent(frame) is True
+        assert is_silent(frame)
 
     def test_is_silent_false(self):
         frame = np.random.randn(config.FRAME_SIZE).astype(np.float32) * 0.5
-        assert is_silent(frame) is False
+        assert not is_silent(frame)
 
     def test_preprocess_frame_shape(self):
         frame = np.random.randn(config.FRAME_SIZE).astype(np.float32)

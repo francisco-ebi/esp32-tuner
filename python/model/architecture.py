@@ -9,9 +9,6 @@ Defines multiple model options for pitch detection:
 All models output 88 classes (one per piano key, A0–C8).
 """
 
-import os
-import sys
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import config
 
 import tensorflow as tf

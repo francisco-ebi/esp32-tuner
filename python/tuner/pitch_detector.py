@@ -11,9 +11,6 @@ import time
 import numpy as np
 from typing import Optional
 
-import os
-import sys
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import config
 
 from features.preprocessing import preprocess_frame, is_silent
@@ -239,16 +236,21 @@ class YINPitchDetector:
                 d_prime[tau] = d[tau] * tau / running_sum
 
         # Step 3: Absolute threshold
-        for tau in range(tau_min, tau_max - 1):
+        tau = tau_min
+        while tau < tau_max - 1:
             if d_prime[tau] < self.threshold:
+                # Find the local minimum before returning
+                while tau + 1 < tau_max and d_prime[tau + 1] < d_prime[tau]:
+                    tau += 1
+                    
                 # Parabolic interpolation for sub-sample precision
                 if tau > 0 and tau < tau_max - 1:
                     alpha = d_prime[tau - 1]
                     beta = d_prime[tau]
                     gamma = d_prime[tau + 1]
-                    denom = 2 * (2 * beta - alpha - gamma)
+                    denom = alpha - 2 * beta + gamma
                     if abs(denom) > 1e-10:
-                        correction = (alpha - gamma) / denom
+                        correction = 0.5 * (alpha - gamma) / denom
                         tau_refined = tau + correction
                     else:
                         tau_refined = tau
@@ -256,6 +258,7 @@ class YINPitchDetector:
                     tau_refined = tau
 
                 return self.sr / tau_refined
+            tau += 1
 
         return 0.0
 

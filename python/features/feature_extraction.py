@@ -14,9 +14,6 @@ import numpy as np
 from scipy.fft import rfft
 from typing import Optional
 
-import os
-import sys
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import config
 
 

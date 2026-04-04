@@ -11,8 +11,6 @@ import sys
 import numpy as np
 from typing import Optional
 
-# Add parent to path so we can import config
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import config
 
 
@@ -209,7 +207,7 @@ def generate_dataset(
     return audio_frames[perm], midi_labels[perm], freq_labels[perm]
 
 
-if __name__ == '__main__':
+def main():
     print("Generating synthetic dataset...")
     audio, midi, freqs = generate_dataset()
     print(f"  Samples:  {audio.shape[0]}")
@@ -224,3 +222,7 @@ if __name__ == '__main__':
     np.save(os.path.join(out_dir, 'midi_labels.npy'), midi)
     np.save(os.path.join(out_dir, 'freq_labels.npy'), freqs)
     print(f"  Saved to {out_dir}/")
+
+
+if __name__ == '__main__':
+    main()

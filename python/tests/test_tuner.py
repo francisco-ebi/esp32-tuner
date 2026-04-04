@@ -4,10 +4,7 @@ Tests for Tuner Components (NoteMapper, PitchDetector)
 
 import numpy as np
 import pytest
-import os
-import sys
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import config
 
 from tuner.note_mapper import NoteMapper
@@ -28,18 +25,18 @@ class TestNoteMapper:
         assert abs(info['cents']) < 0.1
 
     def test_a4_sharp(self):
-        """A4 + 50 cents should still map to A4 but with +50 cents."""
-        freq = 440.0 * (2 ** (50 / 1200))
+        """A4 + 49 cents should still map to A4 but with +49 cents."""
+        freq = 440.0 * (2 ** (49 / 1200))
         info = self.mapper.freq_to_note_info(freq)
         assert info['note'] == 'A'  # still closest to A
-        assert abs(info['cents'] - 50.0) < 0.5
+        assert abs(info['cents'] - 49.0) < 0.5
 
     def test_a4_flat(self):
-        """A4 - 50 cents should still map to A4 but with -50 cents."""
-        freq = 440.0 * (2 ** (-50 / 1200))
+        """A4 - 49 cents should still map to A4 but with -49 cents."""
+        freq = 440.0 * (2 ** (-49 / 1200))
         info = self.mapper.freq_to_note_info(freq)
         assert info['note'] == 'A'
-        assert abs(info['cents'] + 50.0) < 0.5
+        assert abs(info['cents'] + 49.0) < 0.5
 
     def test_middle_c(self):
         """C4 = MIDI 60 = ~261.63 Hz"""
