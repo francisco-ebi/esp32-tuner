@@ -29,6 +29,7 @@ evaluate = "model.evaluate:main"
 export = "model.export:main"
 generate-data = "data.generate_synthetic:main"
 finetune = "model.finetune:main"
+record = "data.record_audio:main"
 
 [build-system]
 requires = ["hatchling"]

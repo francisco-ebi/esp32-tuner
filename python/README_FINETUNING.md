@@ -5,6 +5,16 @@ Although the tuner performs very well with synthetic audio, adding recordings fr
 We have designed the absolute **easiest process** for you to do this without writing any new code.
 
 ## Step 1: Record your instrument
+There are two ways to do this:
+
+**Method A: Using our built-in recording tool (Easiest)**
+Simply run the record command, pass the note you want to tune, and play it near your laptop mic!
+```bash
+uv run record --note E2 --duration 8
+```
+This will automatically launch a countdown, record 8 seconds of audio from your default mic, and save it neatly into the `data/real_audio/E2/` folder.
+
+**Method B: Manual Folder Structure**
 Create a folder structure on your computer where the folder name is the **exact note and octave** (e.g., `E2`, `A2`, `C#3`).
 
 ```text
