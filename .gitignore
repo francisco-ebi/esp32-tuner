@@ -1,2 +1,5 @@
 *.pyc
 .DS_Store
+firmware/.cache/
+firmware/build/ 
+firmare/managed_components/

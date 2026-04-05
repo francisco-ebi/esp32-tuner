@@ -6,6 +6,7 @@
 #include "lvgl.h"
 #include "esp_codec_dev.h"
 #include <math.h>
+#include "dsp_processor.h"
 
 static const char *TAG = "TUNER_MAIN";
 
@@ -39,23 +40,41 @@ static void audio_capture_task(void *arg)
     esp_codec_dev_open(mic, &fs);
     esp_codec_dev_set_in_gain(mic, 30.0f); // Setup default gain
     
+    dsp_processor_init();
+    static float mel_features[DSP_N_MELS];
+
     ESP_LOGI(TAG, "Microphone enabled! Capturing %d Hz...", AUDIO_SAMPLE_RATE);
     
     while(1) {
         esp_err_t ret = esp_codec_dev_read(mic, audio_buffer, sizeof(audio_buffer));
         if (ret == ESP_OK) {
+            
+            // 1. DSP Processing
+            dsp_processor_compute_log_mel(audio_buffer, mel_features);
+            
+            // 2. Simple peak visualizer from audio_buffer
             uint32_t peak = 0;
             for(int i = 0; i < AUDIO_BUFFER_SIZE; i++) {
                 uint32_t val = abs(audio_buffer[i]);
                 if(val > peak) peak = val;
             }
             
-            // Print a simple visual bar based on peak volume (~0 to 32767)
-            if (peak > 500) { // slight noise gate
+            // 3. Find max log-mel bin
+            float max_mel = -999.0f;
+            int max_mel_idx = 0;
+            for(int i = 0; i < DSP_N_MELS; i++) {
+                if (mel_features[i] > max_mel) {
+                    max_mel = mel_features[i];
+                    max_mel_idx = i;
+                }
+            }
+            
+            // Print visual volume bar and highest Mel Bin
+            if (peak > 500) { 
                 char bar[32] = {0};
-                int bars = (peak * 30) / 32768; // Scale to 30 chars max
+                int bars = (peak * 30) / 32768; 
                 for(int i = 0; i < bars && i < 30; i++) bar[i] = '|';
-                ESP_LOGI(TAG, "Peak: %5lu %s", (unsigned long)peak, bar);
+                ESP_LOGI(TAG, "MaxMel[%2d]: %5.1f | Vol: %s", max_mel_idx, max_mel, bar);
             }
         }
         vTaskDelay(pdMS_TO_TICKS(10));
