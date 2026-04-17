@@ -17,3 +17,4 @@ dependencies:
   espressif/esp-box-3: '*'
   lvgl/lvgl: '*'
   espressif/esp-dsp: '*'
+  espressif/esp-tflite-micro: '*'

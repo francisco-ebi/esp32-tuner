@@ -7,8 +7,14 @@
 #include "esp_codec_dev.h"
 #include <math.h>
 #include "dsp_processor.h"
+#include "tflite_processor.h"
 
 static const char *TAG = "TUNER_MAIN";
+
+static const char* NOTE_NAMES[] = {
+    "C", "C#", "D", "D#", "E", "F",
+    "F#", "G", "G#", "A", "A#", "B"
+};
 
 #define AUDIO_SAMPLE_RATE 16000
 #define AUDIO_BUFFER_SIZE 1024
@@ -41,6 +47,7 @@ static void audio_capture_task(void *arg)
     esp_codec_dev_set_in_gain(mic, 30.0f); // Setup default gain
     
     dsp_processor_init();
+    tflite_processor_init();
     static float mel_features[DSP_N_MELS];
 
     ESP_LOGI(TAG, "Microphone enabled! Capturing %d Hz...", AUDIO_SAMPLE_RATE);
@@ -59,22 +66,20 @@ static void audio_capture_task(void *arg)
                 if(val > peak) peak = val;
             }
             
-            // 3. Find max log-mel bin
-            float max_mel = -999.0f;
-            int max_mel_idx = 0;
-            for(int i = 0; i < DSP_N_MELS; i++) {
-                if (mel_features[i] > max_mel) {
-                    max_mel = mel_features[i];
-                    max_mel_idx = i;
-                }
-            }
+            // 3. Neural Network Inference
+            float cents = 0.0f;
+            int predicted_idx = tflite_processor_invoke(mel_features, &cents);
             
-            // Print visual volume bar and highest Mel Bin
-            if (peak > 500) { 
+            // Print visual volume bar and predicted Note
+            if (peak > 500 && predicted_idx >= 0) { 
+                int midi_note = predicted_idx + 28; // MIDI 28 = E1
+                const char *note_str = NOTE_NAMES[midi_note % 12];
+                int octave = (midi_note / 12) - 1;
+
                 char bar[32] = {0};
                 int bars = (peak * 30) / 32768; 
                 for(int i = 0; i < bars && i < 30; i++) bar[i] = '|';
-                ESP_LOGI(TAG, "MaxMel[%2d]: %5.1f | Vol: %s", max_mel_idx, max_mel, bar);
+                ESP_LOGI(TAG, "Note: %2s%d | Cents: %+5.1f | Vol: %s", note_str, octave, (double)cents, bar);
             }
         }
         vTaskDelay(pdMS_TO_TICKS(10));
