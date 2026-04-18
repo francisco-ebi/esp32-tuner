@@ -30,6 +30,7 @@ export = "model.export:main"
 generate-data = "data.generate_synthetic:main"
 finetune = "model.finetune:main"
 record = "data.record_audio:main"
+gui-record = "data.gui_recorder:main"
 
 [build-system]
 requires = ["hatchling"]

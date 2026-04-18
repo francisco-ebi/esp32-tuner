@@ -216,9 +216,11 @@ def validate_tflite(tflite_path: str, n_tests: int = 100) -> dict:
 
         interpreter.set_tensor(input_details[0]['index'], input_data)
         interpreter.invoke()
-        output = interpreter.get_tensor(output_details[0]['index'])
+        
+        tensors = [interpreter.get_tensor(out['index']) for out in output_details]
+        pitch_tensor = tensors[0] if tensors[0].shape[-1] > 1 else tensors[1]
 
-        pred_class = np.argmax(output, axis=-1)[0]
+        pred_class = np.argmax(pitch_tensor, axis=-1)[0]
         true_class = midi_note - config.MIDI_MIN
 
         if pred_class == true_class:

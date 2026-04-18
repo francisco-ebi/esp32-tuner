@@ -30,16 +30,18 @@ def build_lightweight_cnn(
     Architecture:
         Input(64) → Dense(128) → Dense(64) → Dense(88, softmax)
     """
-    model = keras.Sequential([
-        layers.Input(shape=input_shape, name='mel_input'),
-        layers.Dense(128, activation='relu', name='dense_1'),
-        layers.BatchNormalization(name='bn_1'),
-        layers.Dropout(0.2, name='dropout_1'),
-        layers.Dense(64, activation='relu', name='dense_2'),
-        layers.BatchNormalization(name='bn_2'),
-        layers.Dropout(0.2, name='dropout_2'),
-        layers.Dense(num_classes, activation='softmax', name='pitch_output'),
-    ], name=name)
+    inputs = layers.Input(shape=input_shape, name='mel_input')
+    x = layers.Dense(128, activation='relu', name='dense_1')(inputs)
+    x = layers.BatchNormalization(name='bn_1')(x)
+    x = layers.Dropout(0.2, name='dropout_1')(x)
+    x = layers.Dense(64, activation='relu', name='dense_2')(x)
+    x = layers.BatchNormalization(name='bn_2')(x)
+    x = layers.Dropout(0.2, name='dropout_2')(x)
+    
+    pitch_output = layers.Dense(num_classes, activation='softmax', name='pitch_output')(x)
+    cents_output = layers.Dense(1, activation='linear', name='cents_output')(x)
+
+    model = keras.Model(inputs=inputs, outputs=[pitch_output, cents_output], name=name)
 
     return model
 
@@ -142,8 +144,9 @@ def build_model(variant: str = 'lightweight') -> keras.Model:
 
     model.compile(
         optimizer=keras.optimizers.Adam(learning_rate=config.LEARNING_RATE),
-        loss='sparse_categorical_crossentropy',
-        metrics=['accuracy'],
+        loss=['sparse_categorical_crossentropy', 'mse'],
+        loss_weights=[1.0, 0.1],
+        metrics=[['accuracy'], ['mae']],
     )
 
     return model

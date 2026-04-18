@@ -47,15 +47,15 @@ def prepare_dataset(
             os.path.dirname(os.path.abspath(__file__)), '..', 'data', 'generated'
         )
 
-    cache_file = os.path.join(cache_dir, f'features_{feature_type}_{samples_per_note}.npz')
+    cache_file = os.path.join(cache_dir, f'features_{feature_type}_{samples_per_note}_with_cents.npz')
 
     if os.path.exists(cache_file):
         print(f"Loading cached features from {cache_file}")
         data = np.load(cache_file)
-        X, y = data['X'], data['y']
+        X, y_pitch, y_cents = data['X'], data['y_pitch'], data['y_cents']
     else:
         print(f"Generating synthetic dataset ({samples_per_note} samples/note)...")
-        audio_frames, midi_labels, _ = generate_dataset(
+        audio_frames, midi_labels, freq_labels = generate_dataset(
             samples_per_note=samples_per_note
         )
 
@@ -65,19 +65,22 @@ def prepare_dataset(
             frame = preprocess_frame(audio_frames[i])
 
             if variant == 'crepe_tiny':
-                # Raw waveform for CREPE
                 feat = frame
             else:
                 feat = extract_features(frame, feature_type=feature_type)
             features_list.append(feat)
 
         X = np.array(features_list, dtype=np.float32)
-        # Convert MIDI note (21–108) to class index (0–87)
-        y = (midi_labels - config.MIDI_MIN).astype(np.int32)
+        y_pitch = (midi_labels - config.MIDI_MIN).astype(np.int32)
+        
+        y_cents = np.zeros_like(freq_labels)
+        for i in range(len(midi_labels)):
+            base_freq = config.midi_to_freq(midi_labels[i])
+            if base_freq > 0:
+                y_cents[i] = np.log2(freq_labels[i] / base_freq) * 1200.0
 
-        # Cache to disk
         os.makedirs(cache_dir, exist_ok=True)
-        np.savez_compressed(cache_file, X=X, y=y)
+        np.savez_compressed(cache_file, X=X, y_pitch=y_pitch, y_cents=y_cents)
         print(f"Cached features to {cache_file}")
 
     # Split: 80% train, 10% val, 10% test
@@ -85,11 +88,24 @@ def prepare_dataset(
     n_test = int(n * config.TEST_SPLIT)
     n_val = int(n * config.VALIDATION_SPLIT)
 
-    X_test, y_test = X[:n_test], y[:n_test]
-    X_val, y_val = X[n_test:n_test + n_val], y[n_test:n_test + n_val]
-    X_train, y_train = X[n_test + n_val:], y[n_test + n_val:]
+    X_test = X[:n_test]
+    y_test_pitch = y_pitch[:n_test]
+    y_test_cents = y_cents[:n_test]
+    
+    X_val = X[n_test:n_test + n_val]
+    y_val_pitch = y_pitch[n_test:n_test + n_val]
+    y_val_cents = y_cents[n_test:n_test + n_val]
+    
+    X_train = X[n_test + n_val:]
+    y_train_pitch = y_pitch[n_test + n_val:]
+    y_train_cents = y_cents[n_test + n_val:]
 
     print(f"Dataset split: train={len(X_train)}, val={len(X_val)}, test={len(X_test)}")
+    
+    y_train = (y_train_pitch, y_train_cents)
+    y_val = (y_val_pitch, y_val_cents)
+    y_test = (y_test_pitch, y_test_cents)
+    
     return (X_train, y_train), (X_val, y_val), (X_test, y_test)
 
 
@@ -148,7 +164,7 @@ def train(
         ),
         keras.callbacks.ModelCheckpoint(
             filepath=os.path.join(output_dir, f'{variant}_best.keras'),
-            monitor='val_accuracy',
+            monitor='val_pitch_output_accuracy',
             save_best_only=True,
             verbose=1,
         ),
@@ -158,11 +174,14 @@ def train(
     print(f"\nTraining for up to {epochs} epochs...")
     t0 = time.time()
 
+    # Wrap in tf.data.Dataset to avoid Python 3.12 Keras typing bugs with DictWrapper
+    train_ds = tf.data.Dataset.from_tensor_slices((X_train, y_train)).batch(batch_size)
+    val_ds = tf.data.Dataset.from_tensor_slices((X_val, y_val)).batch(batch_size)
+
     history = model.fit(
-        X_train, y_train,
-        validation_data=(X_val, y_val),
+        train_ds,
+        validation_data=val_ds,
         epochs=epochs,
-        batch_size=batch_size,
         callbacks=callbacks,
         verbose=1,
     )
@@ -172,9 +191,9 @@ def train(
 
     # Evaluate on test set
     print("\nEvaluating on test set...")
-    test_loss, test_acc = model.evaluate(X_test, y_test, verbose=0)
-    print(f"  Test loss:     {test_loss:.4f}")
-    print(f"  Test accuracy: {test_acc:.4f} ({test_acc * 100:.1f}%)")
+    test_ds = tf.data.Dataset.from_tensor_slices((X_test, y_test)).batch(batch_size)
+    results = model.evaluate(test_ds, verbose=0)
+    print(f"  Test metrics: {results}")
 
     # Save final model
     final_path = os.path.join(output_dir, f'{variant}_final.keras')
