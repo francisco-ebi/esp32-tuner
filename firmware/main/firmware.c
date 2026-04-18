@@ -16,6 +16,11 @@ static const char* NOTE_NAMES[] = {
     "F#", "G", "G#", "A", "A#", "B"
 };
 
+// LVGL Shared UI Elements
+static lv_obj_t *note_label;
+static lv_obj_t *cent_bar;
+static lv_obj_t *cent_label;
+
 #define AUDIO_SAMPLE_RATE 16000
 #define AUDIO_BUFFER_SIZE 1024
 static int16_t audio_buffer[AUDIO_BUFFER_SIZE];
@@ -52,6 +57,11 @@ static void audio_capture_task(void *arg)
 
     ESP_LOGI(TAG, "Microphone enabled! Capturing %d Hz...", AUDIO_SAMPLE_RATE);
     
+    // Temporal smoothing window size 5
+    int history_idx[5] = {-1, -1, -1, -1, -1};
+    float history_cents[5] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
+    int hist_ptr = 0;
+
     while(1) {
         esp_err_t ret = esp_codec_dev_read(mic, audio_buffer, sizeof(audio_buffer));
         if (ret == ESP_OK) {
@@ -70,16 +80,70 @@ static void audio_capture_task(void *arg)
             float cents = 0.0f;
             int predicted_idx = tflite_processor_invoke(mel_features, &cents);
             
-            // Print visual volume bar and predicted Note
-            if (peak > 500 && predicted_idx >= 0) { 
-                int midi_note = predicted_idx + 28; // MIDI 28 = E1
-                const char *note_str = NOTE_NAMES[midi_note % 12];
-                int octave = (midi_note / 12) - 1;
+            // Re-center around strong signal threshold
+            if (peak > 1500) { 
+                history_idx[hist_ptr] = predicted_idx;
+                history_cents[hist_ptr] = cents;
+                hist_ptr = (hist_ptr + 1) % 5;
+                
+                // Find mode of last 5 predictions
+                int counts[5] = {0};
+                int mode_idx = -1;
+                int max_count = 0;
+                
+                for(int i = 0; i < 5; i++) {
+                    if(history_idx[i] == -1) continue;
+                    for(int j = 0; j < 5; j++) {
+                        if (history_idx[i] == history_idx[j]) counts[i]++;
+                    }
+                    if (counts[i] > max_count) {
+                        max_count = counts[i];
+                        mode_idx = history_idx[i];
+                    }
+                }
+                
+                // Print visual volume bar and predicted Note if consensus reached
+                if (mode_idx >= 0 && max_count >= 3) {
+                    
+                    // Smooth cents specifically for the consensus mode
+                    float smooth_cents = 0.0f;
+                    int c_count = 0;
+                    for(int i = 0; i < 5; i++) {
+                        if (history_idx[i] == mode_idx) {
+                            smooth_cents += history_cents[i];
+                            c_count++;
+                        }
+                    }
+                    if (c_count > 0) smooth_cents /= c_count;
 
-                char bar[32] = {0};
-                int bars = (peak * 30) / 32768; 
-                for(int i = 0; i < bars && i < 30; i++) bar[i] = '|';
-                ESP_LOGI(TAG, "Note: %2s%d | Cents: %+5.1f | Vol: %s", note_str, octave, (double)cents, bar);
+                    int midi_note = mode_idx + 28; // MIDI 28 = E1
+                    const char *note_str = NOTE_NAMES[midi_note % 12];
+                    int octave = (midi_note / 12) - 1;
+
+                    bsp_display_lock(0);
+                    // Update UI Labels
+                    lv_label_set_text_fmt(note_label, "%s%d", note_str, octave);
+                    lv_bar_set_value(cent_bar, (int32_t)smooth_cents, LV_ANIM_ON);
+                    lv_label_set_text_fmt(cent_label, "%+.1f c", smooth_cents);
+                    
+                    // Color dynamically based on intuning
+                    lv_color_t c_color;
+                    if(fabs(smooth_cents) < 5.0f) c_color = lv_color_hex(0x00FF00); // Green
+                    else if(fabs(smooth_cents) < 20.0f) c_color = lv_color_hex(0xFFFF00); // Yellow
+                    else c_color = lv_color_hex(0xFF0000); // Red
+                    
+                    lv_obj_set_style_bg_color(cent_bar, c_color, LV_PART_INDICATOR);
+                    bsp_display_unlock();
+
+                    char bar[32] = {0};
+                    int bars = (peak * 30) / 32768; 
+                    for(int i = 0; i < bars && i < 30; i++) bar[i] = '|';
+                    ESP_LOGI(TAG, "Note: %2s%d | Cents: %+5.1f | Vol: %s", note_str, octave, (double)smooth_cents, bar);
+                }
+            } else {
+                // Decay history on silence
+                history_idx[hist_ptr] = -1;
+                hist_ptr = (hist_ptr + 1) % 5;
             }
         }
         vTaskDelay(pdMS_TO_TICKS(10));
@@ -102,11 +166,31 @@ void app_main(void)
     lv_obj_t *scr = lv_scr_act();
     lv_obj_set_style_bg_color(scr, lv_color_hex(0x1a1a2e), 0);
     
-    lv_obj_t *label = lv_label_create(scr);
-    lv_label_set_text(label, "ESP32 Neural Tuner\nHardware OK!");
-    lv_obj_set_style_text_color(label, lv_color_hex(0xffffff), 0);
-    lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_CENTER, 0);
-    lv_obj_center(label);
+    // 1. Note Label (Huge)
+    note_label = lv_label_create(scr);
+    lv_label_set_text(note_label, "--");
+    lv_obj_set_style_text_font(note_label, &lv_font_montserrat_48, 0);
+    lv_obj_set_style_text_color(note_label, lv_color_hex(0xffffff), 0);
+    // Align horizontally center, a bit shifted UP
+    lv_obj_align(note_label, LV_ALIGN_CENTER, 0, -30);
+    
+    // 2. Cent Bar (Symmetric)
+    cent_bar = lv_bar_create(scr);
+    lv_obj_set_size(cent_bar, 200, 20);
+    lv_obj_align(cent_bar, LV_ALIGN_CENTER, 0, 30);
+    lv_bar_set_mode(cent_bar, LV_BAR_MODE_SYMMETRICAL);
+    lv_bar_set_range(cent_bar, -50, 50);
+    lv_bar_set_value(cent_bar, 0, LV_ANIM_ON);
+
+    // Initial Indicator Color
+    lv_obj_set_style_bg_color(cent_bar, lv_color_hex(0x00FF00), LV_PART_INDICATOR);
+
+    // 3. Cent Label beneath the bar
+    cent_label = lv_label_create(scr);
+    lv_label_set_text(cent_label, "0.0 c");
+    lv_obj_set_style_text_font(cent_label, &lv_font_montserrat_24, 0);
+    lv_obj_set_style_text_color(cent_label, lv_color_hex(0xaaaaaa), 0);
+    lv_obj_align_to(cent_label, cent_bar, LV_ALIGN_OUT_BOTTOM_MID, 0, 10);
     
     bsp_display_unlock();
     

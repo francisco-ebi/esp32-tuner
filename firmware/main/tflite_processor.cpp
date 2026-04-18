@@ -54,8 +54,6 @@ void tflite_processor_init(void) {
     }
 
     input = interpreter->input(0);
-    // Usually classification output is size 62, regression is size 1
-    // tflite compiler doesn't always preserve output indices 0 and 1 intuitively.
     TfLiteTensor* out0 = interpreter->output(0);
     TfLiteTensor* out1 = interpreter->output(1);
     
@@ -121,12 +119,16 @@ int tflite_processor_invoke(const float *mel_features, float *out_cents) {
     }
 
     // Decouple cents
-    if (output_cents->type == kTfLiteInt8) {
-        float scale = output_cents->params.scale;
-        int zero_point = output_cents->params.zero_point;
-        *out_cents = (output_cents->data.int8[0] - zero_point) * scale;
+    if (output_cents) {
+        if (output_cents->type == kTfLiteInt8) {
+            float scale = output_cents->params.scale;
+            int zero_point = output_cents->params.zero_point;
+            *out_cents = (output_cents->data.int8[0] - zero_point) * scale;
+        } else {
+            *out_cents = output_cents->data.f[0];
+        }
     } else {
-        *out_cents = output_cents->data.f[0];
+        if (out_cents) *out_cents = 0.0f;
     }
 
     return max_idx;
