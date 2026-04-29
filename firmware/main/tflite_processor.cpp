@@ -1,4 +1,5 @@
 #include "tflite_processor.h"
+#include <new>
 #include "esp_log.h"
 #include "tensorflow/lite/micro/micro_mutable_op_resolver.h"
 #include "tensorflow/lite/micro/micro_interpreter.h"
@@ -6,8 +7,8 @@
 #include "tensorflow/lite/schema/schema_generated.h"
 
 // From EMBED_FILES in CMakeLists.txt
-extern const unsigned char model_data[] asm("_binary_lightweight_final_int8_tflite_start");
-extern const unsigned char model_data_end[] asm("_binary_lightweight_final_int8_tflite_end");
+extern const unsigned char guitar_model_data[] asm("_binary_guitar_model_int8_tflite_start");
+extern const unsigned char ukulele_model_data[] asm("_binary_ukulele_model_int8_tflite_start");
 
 static const char* TAG = "TFLITE";
 
@@ -21,16 +22,15 @@ static TfLiteTensor* input = nullptr;
 static TfLiteTensor* output_pitch = nullptr;
 static TfLiteTensor* output_cents = nullptr;
 
+static tflite::MicroMutableOpResolver<12> resolver;
+static uint8_t interpreter_buffer[sizeof(tflite::MicroInterpreter)];
+
 void tflite_processor_init(void) {
     tflite::InitializeTarget();
 
-    model = tflite::GetModel(model_data);
-    if (model->version() != TFLITE_SCHEMA_VERSION) {
-        ESP_LOGE(TAG, "Model schema mismatch");
-        return;
-    }
 
-    static tflite::MicroMutableOpResolver<12> resolver;
+
+
     resolver.AddConv2D();
     resolver.AddDepthwiseConv2D();
     resolver.AddReshape();
@@ -44,9 +44,27 @@ void tflite_processor_init(void) {
     resolver.AddAdd();
     resolver.AddMul();
 
-    static tflite::MicroInterpreter static_interpreter(
+    tflite_processor_switch_model(0); // Default to Guitar model
+}
+
+void tflite_processor_switch_model(int instrument_id) {
+    if (instrument_id == 0) {
+        model = tflite::GetModel(guitar_model_data);
+    } else {
+        model = tflite::GetModel(ukulele_model_data);
+    }
+    
+    if (model->version() != TFLITE_SCHEMA_VERSION) {
+        ESP_LOGE(TAG, "Model schema mismatch");
+        return;
+    }
+
+    if (interpreter) {
+        interpreter->~MicroInterpreter();
+    }
+    
+    interpreter = new (interpreter_buffer) tflite::MicroInterpreter(
         model, resolver, tensor_arena, kTensorArenaSize);
-    interpreter = &static_interpreter;
 
     if (interpreter->AllocateTensors() != kTfLiteOk) {
         ESP_LOGE(TAG, "AllocateTensors() failed");

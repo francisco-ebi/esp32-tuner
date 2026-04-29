@@ -25,6 +25,24 @@ static lv_obj_t *cent_label;
 #define AUDIO_BUFFER_SIZE 1024
 static int16_t audio_buffer[AUDIO_BUFFER_SIZE];
 
+static SemaphoreHandle_t model_mutex;
+
+static void btn_event_cb(lv_event_t * e) {
+    static int mode = 0;
+    mode = !mode; // Toggle between 0 (Guitar) and 1 (Ukulele)
+    lv_obj_t *btn_label = lv_obj_get_child(lv_event_get_target(e), 0);
+    
+    xSemaphoreTake(model_mutex, portMAX_DELAY);
+    if(mode == 0) {
+        lv_label_set_text(btn_label, "Guitar");
+        tflite_processor_switch_model(0);
+    } else {
+        lv_label_set_text(btn_label, "Ukulele");
+        tflite_processor_switch_model(1);
+    }
+    xSemaphoreGive(model_mutex);
+}
+
 static void audio_capture_task(void *arg)
 {
     ESP_LOGI(TAG, "Initializing Audio Pipeline...");
@@ -76,9 +94,11 @@ static void audio_capture_task(void *arg)
                 if(val > peak) peak = val;
             }
             
-            // 3. Neural Network Inference
+            // 3. Neural Network Inference (Mutex protected)
             float cents = 0.0f;
+            xSemaphoreTake(model_mutex, portMAX_DELAY);
             int predicted_idx = tflite_processor_invoke(mel_features, &cents);
+            xSemaphoreGive(model_mutex);
             
             // Re-center around strong signal threshold
             if (peak > 1500) { 
@@ -162,6 +182,8 @@ void app_main(void)
     bsp_display_start();
     bsp_display_backlight_on();
     
+    model_mutex = xSemaphoreCreateMutex();
+    
     bsp_display_lock(0);
     lv_obj_t *scr = lv_scr_act();
     lv_obj_set_style_bg_color(scr, lv_color_hex(0x1a1a2e), 0);
@@ -192,6 +214,14 @@ void app_main(void)
     lv_obj_set_style_text_color(cent_label, lv_color_hex(0xaaaaaa), 0);
     lv_obj_align_to(cent_label, cent_bar, LV_ALIGN_OUT_BOTTOM_MID, 0, 10);
     
+    // 4. Instrument Selector Button
+    lv_obj_t *btn = lv_btn_create(scr);
+    lv_obj_t *btn_label = lv_label_create(btn);
+    lv_label_set_text(btn_label, "Guitar");
+    lv_obj_set_style_text_font(btn_label, &lv_font_montserrat_14, 0);
+    lv_obj_align(btn, LV_ALIGN_TOP_LEFT, 10, 10);
+    lv_obj_add_event_cb(btn, btn_event_cb, LV_EVENT_CLICKED, NULL);
+
     bsp_display_unlock();
     
     ESP_LOGI(TAG, "Display initialized on ESP-BOX-3.");
